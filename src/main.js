@@ -8,7 +8,7 @@ import { setGlow, makeStands, makeBoards, updateBoards, makeGoals, setNet, setNe
 import { makeCrowd, updateCrowd, crowdU } from './crowd.js';
 import { makeBallMesh, spinMesh, flight } from './ball.js';
 import { people, updatePeople, makeShadows, updateShadows } from './players.js';
-import { PLAY, T, DEFAULTS, setup, simTo, choreo, netAt, shotData, makeCast, setUpdateOne, kickerSlideEnd, keeperState } from './play.js';
+import { PRESETS, PLAY, T, DEFAULTS, setup, simTo, choreo, netAt, shotData, makeCast, setUpdateOne, kickerSlideEnd, keeperState } from './play.js';
 import { initCamera, liveShots, replayShots, fixedCam, applyShot, cutNow, orbit, orbitShot, bindOrbit, focusDist, titleCam } from './camera.js';
 import { makePost } from './post.js';
 import { loadReal, attachReal } from './real.js';
@@ -94,9 +94,9 @@ const D = { mode: 'title', t: 0, rate: 1, paused: false, cam: store.get('cam', '
 const cfg = Object.assign({}, DEFAULTS, store.get('cfg', {}));
 
 function startLive(full) {
-  setup(cfg); D.mode = 'live'; D.short = !full; D.t = full ? 2.6 : T.whistle - 1.2; D.rate = 1; D.shots = liveShots(); D.goalCounted = false;
+  setup(cfg); const bici = cfg.play === 'bici'; D.mode = 'live'; D.short = !full; D.t = full ? (bici ? .2 : 2.6) : (bici ? T.contact - 2.2 : T.whistle - 1.2); D.rate = 1; D.shots = liveShots(); D.goalCounted = false;
   PLAY.track = []; S.silent = false; S.excite = 0; S.tension = 0; cutNow(); hideCard(); setTag('EN VIVO', true);
-  caption(full ? `TIRO LIBRE · ${shotData().dist.toFixed(1).replace('.', ',')} m` : '');
+  caption(full ? (bici ? 'CONTRAGOLPE · #8 ENCARA' : `TIRO LIBRE · ${shotData().dist.toFixed(1).replace('.', ',')} m`) : '');
   simTo(D.t);
 }
 function startReplays() {
@@ -152,7 +152,7 @@ function updateTrail(t) {
 }
 
 // ---------- eventos ----------
-on('goal', () => { if (D.mode !== 'live' || D.goalCounted) return; D.goalCounted = true; S.excite = 1; D.score[0]++; updateScore(); setTimeout(() => caption('¡GOOOL! · #8'), 300); });
+on('goal', () => { if (D.mode !== 'live' || D.goalCounted) return; D.goalCounted = true; S.excite = 1; D.score[0]++; updateScore(); setTimeout(() => caption(cfg.play === 'bici' ? '¡GOOOL! · #8 · BICICLETA Y DISPARO' : '¡GOOOL! · #8'), 300); });
 on('save', () => { if (D.mode === 'live') { S.excite = .35; caption('¡ATAJADA DEL ARQUERO!'); } });
 on('block', () => { if (D.mode === 'live') caption('Rebota en la barrera'); });
 on('post', () => { if (D.mode === 'live') caption('¡Al palo!'); });
@@ -179,7 +179,7 @@ function step(dt) {
   const prev = D.prevT ?? D.t;
   simTo(D.t);
   if (D.mode === 'live') {
-    if (prev < T.whistle && D.t >= T.whistle) { whistle(); caption(''); }
+    if (prev < T.whistle && D.t >= T.whistle) { if (cfg.play !== 'bici') whistle(); caption(''); }
     if (prev < T.contact && D.t >= T.contact) caption('');
     S.tension = clamp((D.t - (T.whistle - 2.5)) / 3, 0, 1) * (D.t < T.contact + 1.5 ? 1 : clamp(1 - (D.t - T.contact - 1.5), 0, 1));
     // grabación de la trayectoria para la estela
@@ -198,7 +198,7 @@ function step(dt) {
   const n = netAt(D.t); setNet(1, n.x, n.y, n.z, n.w);
   spray.ball.value.set(PLAY.info.B.x, PLAY.info.B.z);
   const W = PLAY.info.wall; if (W.length) { const f = PLAY.info.uc; spray.wa.value.set(W[0].x - f.x * .25 + (W[0].x - (W[W.length - 1].x)) * .25, W[0].z - f.z * .25 + (W[0].z - W[W.length - 1].z) * .25); spray.wb.value.set(W[W.length - 1].x - f.x * .25 - (W[0].x - W[W.length - 1].x) * .25, W[W.length - 1].z - f.z * .25 - (W[0].z - W[W.length - 1].z) * .25); }
-  spray.on.value = 1;
+  spray.on.value = PLAY.info.bici ? 0 : 1;
   updateTrail(D.t);
 }
 function currentShot(dt) {
@@ -252,6 +252,7 @@ function buildPanel() {
   const bind = (id, key, fmtFn) => { const el = $('#' + id), out = $('#' + id + 'V'); el.value = cfg[key]; const upd = () => { cfg[key] = +el.value; out.textContent = fmtFn(+el.value); onCfg(); }; el.oninput = upd; out.textContent = fmtFn(cfg[key]); };
   bind('sSpeed', 'speed', v => v + ' km/h'); bind('sSpin', 'spin', v => fmt(v) + ' rps'); bind('sTop', 'top', v => fmt(v) + ' rps'); bind('sWall', 'wallN', v => v ? v + ' jugadores' : 'sin barrera');
   $('#sFoot').value = cfg.foot; $('#sFoot').onchange = e => { cfg.foot = e.target.value; onCfg(); };
+  $('#sPlay').value = cfg.play || 'libre'; $('#sPlay').onchange = e => { Object.assign(cfg, PRESETS[e.target.value]); buildPanel(); onCfg(); };
   $('#sGk').value = cfg.keeper; $('#sGk').onchange = e => { cfg.keeper = e.target.value; onCfg(); };
   $('#bFull').onclick = () => { startAudio(); startLive(true); };
   $('#bShot').onclick = () => { startAudio(); startLive(false); };
@@ -260,7 +261,7 @@ function buildPanel() {
   $('#bNight').onclick = () => setNight(!S.night);
   $('#bQual').onclick = () => { const order = ['ahorro', 'normal', 'alta']; S.quality = order[(order.indexOf(S.quality) + 1) % 3]; store.set('quality', S.quality); applyQuality(); };
   $('#bSound').onclick = () => { const m = $('#bSound').dataset.m !== '1'; $('#bSound').dataset.m = m ? '1' : '0'; setMuted(m); $('#bSound').textContent = m ? 'Sin sonido' : 'Sonido'; };
-  $('#bReset').onclick = () => { Object.assign(cfg, DEFAULTS); buildPanel(); onCfg(); };
+  $('#bReset').onclick = () => { Object.assign(cfg, DEFAULTS, PRESETS[cfg.play || 'libre']); buildPanel(); onCfg(); };
   $('#toggle').onclick = () => document.body.classList.toggle('nopanel');
   bindMap(); bindGoal(); drawMap(); drawGoal();
 }

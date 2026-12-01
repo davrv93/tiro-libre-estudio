@@ -63,6 +63,31 @@ Todo el texto de la interfaz va en español. No se copian marcas, escudos, caras
 - Repeticiones: detrás del pateador, detrás del arco y trayectoria con datos.
 - Tiempos: la patada a ~7 s del inicio; la secuencia completa dura ~27 s.
 
+## Segunda jugada: «Bicicleta y gol»
+
+Se elige en el panel con «Jugada».
+- **Conducción**: 15 m en 3,2 s, frenando al llegar; toques cada ~1,9 m.
+- **Bicicletas**: dos de 0,42 s frente al defensor. La pierna rodea el balón de dentro hacia fuera, con el cuerpo bajo, balanceo lateral y brazos abiertos.
+- **Empuje**: toque al costado de 1,5 m.
+- **Remate**: 112 km/h al palo lejano.
+- **Defensor**: retrocede, se come el amague y llega tarde con una estirada.
+- **Arquero**: adelantado y se lanza.
+- **Planos del director**:
+  - en vivo: TV, a ras del césped, primer plano de la bicicleta, detrás del tirador, TV que sigue al balón y celebración;
+  - repeticiones: de la bicicleta, del disparo y desde detrás del arco.
+- **Escenas del Estudio**:
+
+  | Escena | Parámetros |
+  |---|---|
+  | Conducción | `dribL`, `dribT` |
+  | Bicicleta | `biciT`, `biciW`, `biciDip` |
+  | Empuje y disparo | `pushD` |
+  | Física del balón | (los mismos del tiro libre) |
+  | Arquero | `gkReact` |
+  | Celebración | (los mismos del tiro libre) |
+
+- Referencia de movimiento: tráiler de PES 2013, segundos 36–48 (solo la mecánica).
+
 ## Clip de patada (Mixamo)
 
 - `tiro2` es zurdo de origen: se refleja para el diestro.

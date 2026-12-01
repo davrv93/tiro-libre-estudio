@@ -13,6 +13,7 @@ function shake(t, amt) { return [amt * (Math.sin(t * 1.7) * .6 + Math.sin(t * 3.
 
 // ---------- guion en vivo ----------
 export function liveShots() {
+  if (PLAY.info && PLAY.info.bici) return liveShotsBici();
   const I = PLAY.info, oc = () => PLAY.outcome;
   const tvX = I.B.x + 5;
   return [
@@ -37,6 +38,7 @@ export function liveShots() {
 
 // ---------- repeticiones ----------
 export function replayShots() {
+  if (PLAY.info && PLAY.info.bici) return replayShotsBici();
   const I = PLAY.info, fl = I.fl, tc = T.contact, tEnd = tc + fl.t;
   const oc = PLAY.outcome, ux = Math.cos(I.aimYaw), uz = Math.sin(I.aimYaw);
   const list = [
@@ -45,6 +47,33 @@ export function replayShots() {
     { name: 'Trayectoria · curva y velocidad', from: tc - .2, to: tEnd + .4, rate: .8, trail: true, data: true, cam: (t) => { const mx = (I.B.x + P.hl) / 2, mz = (I.B.z + fl.z) / 2, s = I.sideSg || 1; return { p: [mx - 1, 9, mz + s * 27], l: [mx + .5, 1.2, mz], fov: 46 }; } },
   ];
   if (!oc || oc.kind !== 'goal') list.splice(1, 1);
+  return list;
+}
+
+// ---------- jugada «bicicleta y gol» ----------
+function liveShotsBici() {
+  const I = PLAY.info, oc = () => PLAY.outcome, d = I.dir, k = () => PLAY.cast.kicker, side = -I.sideSg;
+  return [
+    { name: 'Cámara TV', until: I.tD - .6, cam: (t) => { const K = k(); return { p: [K.x - 4, 15, 44], l: [K.x + 6, 0, K.z * .5], fov: 24, lag: 3 }; } },
+    { name: 'A ras del césped', until: I.tD + .05, cam: (t) => { const K = k(), sh = shake(t, .02); return { p: [K.x + d.x * 3 - d.z * 6.5 * side + sh[0], .75 + sh[1], K.z + d.z * 3 + d.x * 6.5 * side + sh[2]], l: [K.x + d.x * 1.5, .7, K.z + d.z * 1.5], fov: 30, lag: 6 }; } },
+    { name: 'La bicicleta', until: I.tP + .12, cam: (t) => { const sh = shake(t, .012), c = { x: I.D.x, z: I.D.z }; return { p: [c.x + d.x * 4.2 - d.z * 3.4 * side + sh[0], .62 + sh[1], c.z + d.z * 4.2 + d.x * 3.4 * side + sh[2]], l: [c.x - d.x * .3, .55, c.z - d.z * .3], fov: 26, focus: 4.6 }; } },
+    { name: 'El disparo', until: T.contact + .35, cam: (t) => ({ p: [I.B.x - Math.cos(I.aimYaw) * 5.5 - Math.sin(I.aimYaw) * 1.4 * I.sign, 1.5, I.B.z - Math.sin(I.aimYaw) * 5.5 + Math.cos(I.aimYaw) * 1.4 * I.sign], l: [P.hl, 1.1, I.fl.z * .5], fov: 40 }) },
+    { name: 'Cámara TV', until: () => (oc() ? oc().t + (oc().kind === 'goal' ? 1.1 : 2.2) : 99), follow: true, cam: (t) => { const b = PLAY.ball; return { p: [(I.B.x + P.hl) / 2 - 3, 15, 44], l: [Math.max(b.x, I.B.x + 6), 0, b.z * .6], fov: 25, lag: 3.5 }; } },
+    { name: 'Celebración', until: () => (oc() && oc().kind === 'goal' ? oc().t + 7.2 : -1), cam: (t) => {
+      const K = k(), e = kickerSlideEnd(), u = t - oc().t, sh = shake(t, .05);
+      if (u < 4.2) { const dx = e.x - K.x, dz = e.z - K.z, L = Math.hypot(dx, dz) || 1; return { p: [K.x + dx / L * 6.5 + sh[0] - dz / L * 2.5, 1.6 + sh[1], K.z + dz / L * 6.5 + sh[2] + dx / L * 2.5], l: [K.x, 1.15, K.z], fov: 30, lag: 5 }; }
+      return { p: [e.x + 4.2 + sh[0], 1.25 + sh[1], e.z - Math.sign(e.z) * 3.6 + sh[2]], l: [e.x, .95, e.z], fov: 34, lag: 3 };
+    } },
+  ];
+}
+function replayShotsBici() {
+  const I = PLAY.info, fl = I.fl, tc = T.contact, tEnd = tc + fl.t, oc = PLAY.outcome, d = I.dir, side = -I.sideSg;
+  const list = [
+    { name: 'Repetición · la bicicleta', from: I.tD - .6, to: I.tP + .25, rate: .35, cam: () => ({ p: [I.D.x + d.x * 3.4 + d.z * 2.6 * side, .45, I.D.z + d.z * 3.4 - d.x * 2.6 * side], l: [I.D.x - d.x * .4, .5, I.D.z - d.z * .4], fov: 30, focus: 3.6 }) },
+    { name: 'Repetición · el disparo', from: tc - .6, to: tEnd + .9, rate: .45, trail: true, cam: () => ({ p: [I.B.x - Math.cos(I.aimYaw) * 6 - Math.sin(I.aimYaw) * 1.2 * I.sign, 2.1, I.B.z - Math.sin(I.aimYaw) * 6 + Math.cos(I.aimYaw) * 1.2 * I.sign], l: [P.hl, 1.2, fl.z * .6], fov: 34 }) },
+    { name: 'Repetición · detrás del arco', from: tc + fl.t * .4, to: tEnd + 1.0, rate: .4, cam: () => ({ p: [P.hl + 5.2, 2.4, -I.sideSg * 2.2], l: [PLAY.ball.x - 1, Math.max(1, PLAY.ball.y * .8), PLAY.ball.z * .8], fov: 46, lag: 8 }) },
+  ];
+  if (!oc || oc.kind !== 'goal') list.pop();
   return list;
 }
 

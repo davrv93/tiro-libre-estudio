@@ -37,6 +37,7 @@ function detectScenes() {
   const T = A.T, keep = A.D.t, I = PL.info, cfg = PL.cfg; if (!I) return [];
   A.simTo(T.contact + 4.5); const oc = PL.outcome ? { ...PL.outcome } : null, fl = I.fl; A.simTo(keep);
   const tRun = T.contact - cfg.runT, tCross = T.contact + fl.t, L = [];
+  if (I.bici) return scenesBici(I, cfg, oc, tCross);
   L.push({ id: 'postura', name: 'Postura', color: '#7fe3ff', win: [2.6, tRun], actor: 'kicker', joints: ['Head', 'Hips', 'LeftHand', 'RightHand', 'LeftFoot', 'RightFoot'],
     desc: 'Cómo se para el pateador antes de correr: inclinación, flexión de piernas, brazos y hacia dónde mira. Marca varias articulaciones en un mismo cuadro.',
     params: [['stLean', -.4, .4, 'Inclinación del tronco', v => fmt(v, 2)], ['stCrouch', 0, .25, 'Flexión de piernas', v => fmt(v * 100, 0) + ' cm'], ['stYaw', -.6, 1.2, 'Orientación', deg], ['stArms', -.6, .8, 'Apertura de brazos', deg]] });
@@ -54,6 +55,29 @@ function detectScenes() {
     params: cfg.keeper === 'replica' ? [['gkDelay', 0, 1.2, 'Tiempo de reacción', v => fmt(v, 2) + ' s'], ['gkStep', 0, 1.6, 'Desplazamiento', v => fmt(v, 2) + ' m'], ['gkStepT', .1, 1, 'Duración del paso', v => fmt(v, 2) + ' s']] : [['gkReact', .05, .9, 'Tiempo de reacción', v => fmt(v, 2) + ' s']] });
   if (oc && oc.kind === 'goal') L.push({ id: 'celebracion', name: 'Celebración', color: '#ff4d6a', win: [oc.t, oc.t + 7], actor: 'kicker', joints: ['Hips', 'Head'],
     desc: 'La carrera de festejo: velocidad, dirección, distancia y el largo del rodillazo final. Marca la cadera del goleador en varios cuadros.',
+    params: [['celSpeed', 4, 9.5, 'Velocidad de la carrera', v => fmt(v, 1) + ' m/s'], ['celAng', -.9, .9, 'Dirección', deg], ['celScale', .4, 1.5, 'Distancia', v => Math.round(v * 100) + ' %'], ['slide', 0, 6, 'Rodillazo', v => fmt(v, 1) + ' m']] });
+  return L;
+}
+// escenas de la jugada «bicicleta y gol»
+function scenesBici(I, cfg, oc, tCross) {
+  const T = A.T, L = [], feet = ['Hips', 'RightFoot', 'LeftFoot', 'Head'];
+  L.push({ id: 'carrera', name: 'Conducción', color: '#7fe3ff', win: [I.t0, I.tD], actor: 'kicker', joints: feet,
+    desc: 'La carrera con el balón pegado al pie: cuántos metros recorre y en cuánto tiempo (frena al llegar al defensor). Marca la cadera en varios cuadros.',
+    params: [['dribL', 8, 24, 'Largo de la conducción', v => fmt(v, 1) + ' m'], ['dribT', 2, 5, 'Duración', v => fmt(v, 2) + ' s']] });
+  L.push({ id: 'bicicleta', name: 'Bicicleta', color: '#ff9f43', win: [I.tD - .1, I.tP + .1], actor: 'kicker', joints: ['RightFoot', 'LeftFoot', 'Hips', 'Head'],
+    desc: 'Las bicicletas frente al defensor: cuánto dura cada una, cuánto se balancea el cuerpo y cuánto baja. Marca los pies y la cadera cuadro a cuadro.',
+    params: [['biciT', .25, .7, 'Duración de cada bicicleta', v => fmt(v, 2) + ' s'], ['biciW', 0, .4, 'Balanceo lateral', v => fmt(v * 100, 0) + ' cm'], ['biciDip', 0, .2, 'Altura que baja', v => fmt(v * 100, 0) + ' cm']] });
+  L.push({ id: 'disparo', name: 'Empuje y disparo', color: '#b48cff', win: [I.tP - .1, T.contact + .45], actor: 'kicker', joints: feet,
+    desc: 'El toque al costado para perfilarse y el remate: cuánto se desplaza el balón antes del disparo. Marca la cadera y el pie de apoyo.',
+    params: [['pushD', .5, 3, 'Largo del empuje', v => fmt(v, 2) + ' m']] });
+  L.push({ id: 'balon', name: 'Física del balón', color: '#ffd23f', win: [T.contact - .05, tCross + .3], actor: null, joints: [],
+    desc: 'El vuelo del remate: velocidad, efecto, caída y punto de llegada. Marca el balón en 4 a 8 cuadros del vuelo.',
+    params: [['speed', 60, 130, 'Velocidad', v => Math.round(v) + ' km/h'], ['spin', 0, 14, 'Efecto', v => fmt(v, 1) + ' rps'], ['top', -3, 9, 'Caída', v => fmt(v, 1) + ' rps'], ['tz', -4.2, 4.2, 'Destino lateral', v => fmt(v, 2) + ' m'], ['ty', .15, 2.8, 'Destino alto', v => fmt(v, 2) + ' m']] });
+  L.push({ id: 'arquero', name: 'Arquero', color: '#9dff6b', win: [T.contact - .1, tCross + 1.4], actor: 'gk', joints: ['Hips', 'Head', 'LeftHand', 'RightHand'],
+    desc: 'La estirada del arquero: el tiempo de reacción hasta que se lanza. Marca su cadera o sus manos.',
+    params: [['gkReact', .05, .9, 'Tiempo de reacción', v => fmt(v, 2) + ' s']] });
+  if (oc && oc.kind === 'goal') L.push({ id: 'celebracion', name: 'Celebración', color: '#ff4d6a', win: [oc.t, oc.t + 7], actor: 'kicker', joints: ['Hips', 'Head'],
+    desc: 'La carrera de festejo: velocidad, dirección, distancia y el rodillazo final. Marca la cadera del goleador.',
     params: [['celSpeed', 4, 9.5, 'Velocidad de la carrera', v => fmt(v, 1) + ' m/s'], ['celAng', -.9, .9, 'Dirección', deg], ['celScale', .4, 1.5, 'Distancia', v => Math.round(v * 100) + ' %'], ['slide', 0, 6, 'Rodillazo', v => fmt(v, 1) + ' m']] });
   return L;
 }
