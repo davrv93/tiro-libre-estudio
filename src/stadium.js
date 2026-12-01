@@ -166,7 +166,7 @@ export function makeGoals() {
     vertexShader: `uniform vec4 uImp;uniform float uSign;varying vec2 vUv;
       #include <fog_pars_vertex>
       void main(){vUv=uv;vec4 wp=modelMatrix*vec4(position,1.);float d=length(wp.xyz-uImp.xyz);
-       float k=uImp.w*exp(-d*d/1.1);wp.x+=uSign*k*.9;wp.y-=k*.08;
+       float k=uImp.w*exp(-d*d/1.9);float kc=uImp.w*exp(-d*d/.35);wp.x+=uSign*(k*.95+kc*.45);wp.y-=k*.22;wp.z+=(uImp.z-wp.z)*kc*.25;
        vec4 mvPosition=viewMatrix*wp;gl_Position=projectionMatrix*mvPosition;
       #include <fog_vertex>
       }`,

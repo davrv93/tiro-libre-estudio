@@ -35,6 +35,7 @@ export const EXTRA = {
   handsHead: () => ({ ls: 2.6, rs: 2.6, le: 2.3, re: 2.3, lsa: .55, rsa: .55, headTilt: .2, lean: -.05, lk: .08, rk: .08 }),
   whistle: () => ({ rs: 1.6, re: 1.7, rsa: .2, ls: .15, le: .4, lsa: .12, headTilt: .05 }),
   pointCenter: () => ({ ls: 1.45, le: .1, lsa: .1, rs: .2, re: .5, rsa: .15, lean: .05 }),
+  pile: () => ({ hy: .62, lean: .78, headTilt: .35, lh: 1.05, rh: 1.05, lk: 1.55, rk: 1.55, ls: 1.4, rs: 1.4, le: 1.2, re: 1.2, lsa: .45, rsa: .45 }),
   lunge: () => ({ hy: .74, lean: .34, lh: .95, lk: 1.15, rh: -.1, rk: .12, rab: .7, ls: .5, rs: .9, lsa: .5, rsa: .75, headTilt: .2 }),
   breathe: () => ({ lean: .1, headTilt: -.1, ls: .2, rs: .2, le: .5, re: .5, lsa: .2, rsa: .2, lk: .1, rk: .1 }),
 };

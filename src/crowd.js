@@ -36,7 +36,7 @@ function paintAtlas() {
   return { t, m };
 }
 
-export const crowdU = { uTime: { value: 0 }, uEx: { value: 0 }, uTen: { value: 0 }, uLight: { value: null }, uCam: { value: null }, uFlash: { value: 0 } };
+export const crowdU = { uTime: { value: 0 }, uEx: { value: 0 }, uTen: { value: 0 }, uLight: { value: null }, uCam: { value: null }, uFlash: { value: 0 }, uScarf: { value: 0 } };
 let fans = null, flagMesh = null;
 export function makeCrowd() {
   const THREE = S.THREE, A = paintAtlas(), r = lcg(9182), items = [];
@@ -68,7 +68,7 @@ export function makeCrowd() {
   const m = new THREE.ShaderMaterial({
     fog: true, transparent: false,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uAtlas: { value: A.t }, uMask: { value: A.m } }]),
-    vertexShader: `attribute vec4 aPos;attribute vec3 aCol;attribute vec2 aInfo;uniform float uTime,uEx,uTen,uFlash;uniform vec3 uCam;varying vec2 vUv;varying vec3 vCol;varying float vShade,vFlash;
+    vertexShader: `attribute vec4 aPos;attribute vec3 aCol;attribute vec2 aInfo;uniform float uTime,uEx,uTen,uFlash,uScarf;uniform vec3 uCam;varying vec2 vUv;varying vec3 vCol;varying float vShade,vFlash;
       #include <fog_pars_vertex>
       void main(){
        float seed=aPos.w,away=aInfo.x;float ex=away>.5?0.:uEx;
@@ -76,6 +76,7 @@ export function makeCrowd() {
        float jump=ex*.28*abs(sin(uTime*(5.5+seed*3.)+seed*40.))*step(.35,seed+ex*.5);
        float pose=0.;if(ex>.15+seed*.3)pose=2.;else if(uTen>.55+seed*.4||(ex>.05&&seed>.5))pose=1.;
        if(pose==2.&&fract(uTime*1.3+seed*7.)<.25)pose=1.;
+       if(away<.5&&fract(seed*13.7)<.3&&uScarf>.5)pose=2.;
        vec3 base=aPos.xyz+vec3(0.,.38+stand*.42+jump,0.);
        vec3 toC=uCam-base;toC.y=0.;vec3 f=normalize(toC);vec3 rgt=vec3(f.z,0.,-f.x);
        float sway=sin(uTime*(.9+seed)+seed*30.)*.025;
@@ -100,12 +101,14 @@ export function makeCrowd() {
   Object.assign(m.uniforms, crowdU);
   fans = new THREE.Mesh(geo, m); fans.frustumCulled = false; S.scene.add(fans);
   makeFlags(items.filter(it => it[0] > 55 && !it[5] && Math.abs(it[2]) < 30 && it[1] < 12), r);
+  makeScarves(items.filter(it => !it[5] && (it[4] * 13.7) % 1 < .3));
+  makeTifo();
   return N;
 }
 
 function makeFlags(holders, r) {
-  const THREE = S.THREE, pick = holders.filter(() => r() < .07).slice(0, 110), N = pick.length;
-  const cloth = new THREE.PlaneGeometry(1.3, .85, 10, 3); cloth.translate(.65, 2.25, 0);
+  const THREE = S.THREE, pick = holders.filter(() => r() < .08).slice(0, 150), N = pick.length;
+  const cloth = new THREE.PlaneGeometry(1.7, 1.1, 14, 4); cloth.translate(.85, 2.45, 0);
   const pole = new THREE.BoxGeometry(.035, 2.0, .035); pole.translate(0, 1.7, 0);
   const pos = [...cloth.toNonIndexed().attributes.position.array, ...pole.toNonIndexed().attributes.position.array];
   const uv = [...cloth.toNonIndexed().attributes.uv.array, ...new Array(pole.toNonIndexed().attributes.position.count * 2).fill(-1)];
@@ -121,8 +124,8 @@ function makeFlags(holders, r) {
     vertexShader: `attribute vec4 aOff;attribute vec3 aC1,aC2;uniform float uTime,uEx;varying vec3 vC1,vC2;varying vec2 vUv;varying float vShade;
      #include <fog_pars_vertex>
      void main(){vec3 p=position;float seed=fract(aOff.w*3.7);float ex=uEx;
-      if(uv.x>=0.){p.z+=sin(uTime*7.+p.x*4.5+seed*9.)*p.x*.16*(.6+ex);}
-      float sw=sin(uTime*(1.8+seed+ex*2.)+seed*20.)*(.45+.5*ex);
+      float fr=1.05+seed*.45+ex*1.1,sw=sin(uTime*fr+seed*20.)*(.75+.45*ex);
+      if(uv.x>=0.){float lag=p.x*1.9;p.z+=sin(uTime*fr-lag+seed*20.)*p.x*.32*(.8+ex)+sin(uTime*6.3-p.x*5.+seed*9.)*p.x*.06;p.y-=p.x*p.x*.05*(1.-abs(sin(uTime*fr+seed*20.)));}
       float c=cos(sw),s=sin(sw);vec3 piv=vec3(0.,.7,0.);vec3 q=p-piv;q=vec3(q.x*c-q.y*s,q.x*s+q.y*c,q.z);p=q+piv;
       float cr=cos(aOff.w),sr=sin(aOff.w);p=vec3(p.x*cr+p.z*sr,p.y,-p.x*sr+p.z*cr);
       vec4 mvPosition=viewMatrix*vec4(p+aOff.xyz,1.);gl_Position=projectionMatrix*mvPosition;
@@ -140,6 +143,79 @@ function makeFlags(holders, r) {
   Object.assign(m.uniforms, { uTime: crowdU.uTime, uEx: crowdU.uEx, uLight: crowdU.uLight });
   flagMesh = new THREE.Mesh(geo, m); flagMesh.frustumCulled = false; S.scene.add(flagMesh);
 }
+// bufandas en alto: suben con el cántico, bajan con la tensión del tiro y vuelven con el gol
+let scarfLvl = 0;
 export function updateCrowd(t, cam) {
+  const want = Math.max(S.excite > .3 ? 1 : 0, 1 - S.tension * 1.6); scarfLvl += (want - scarfLvl) * .04; crowdU.uScarf.value = scarfLvl;
+  if (tifo) tifo.material.uniforms.uTime.value = t;
   crowdU.uTime.value = t; crowdU.uEx.value = S.excite; crowdU.uTen.value = S.tension; crowdU.uCam.value.copy(cam.position);
+}
+
+// ---------- bufandas sostenidas con las dos manos sobre la cabeza ----------
+function makeScarves(holders) {
+  const THREE = S.THREE, N = holders.length; if (!N) return;
+  const g = new THREE.PlaneGeometry(1.15, .19, 8, 1);
+  const geo = new THREE.InstancedBufferGeometry(); geo.index = g.index; geo.setAttribute('position', g.getAttribute('position')); geo.setAttribute('uv', g.getAttribute('uv')); geo.instanceCount = N;
+  const pos = new Float32Array(N * 4), col = new Float32Array(N * 3), tmp = new THREE.Color();
+  holders.forEach((it, i) => { pos.set([it[0], it[1], it[2], it[4]], i * 4); tmp.set(i % 5 === 0 ? '#f4f4f4' : '#c8102e').convertSRGBToLinear(); col.set([tmp.r, tmp.g, tmp.b], i * 3); });
+  geo.setAttribute('aPos', new THREE.InstancedBufferAttribute(pos, 4)); geo.setAttribute('aCol', new THREE.InstancedBufferAttribute(col, 3));
+  const m = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, fog: true, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog]),
+    vertexShader: `attribute vec4 aPos;attribute vec3 aCol;uniform float uTime,uScarf,uEx;uniform vec3 uCam;varying vec3 vCol;varying vec2 vUv;
+     #include <fog_pars_vertex>
+     void main(){float seed=aPos.w;vec3 base=aPos.xyz+vec3(0.,mix(.2,1.62,uScarf)+.05*sin(uTime*(2.2+seed)+seed*30.)*(1.+uEx*2.),0.);
+      vec3 toC=uCam-base;toC.y=0.;vec3 f=normalize(toC);vec3 rgt=vec3(f.z,0.,-f.x);
+      float sag=(1.-pow(abs(position.x)/.575,2.))*.05;float sway=sin(uTime*(1.6+seed)+seed*17.)*.12*(.5+uEx);
+      vec3 wp=base+rgt*position.x+vec3(0.,position.y-sag+sway*position.x,0.);
+      vec4 mvPosition=viewMatrix*vec4(wp,1.);gl_Position=projectionMatrix*mvPosition;vCol=aCol;vUv=uv;
+      #include <fog_vertex>
+     }`,
+    fragmentShader: `uniform vec3 uLight;uniform float uScarf;varying vec3 vCol;varying vec2 vUv;
+     #include <fog_pars_fragment>
+     void main(){if(uScarf<.05)discard;float st=step(.5,fract(vUv.x*6.));vec3 c=mix(vCol,vec3(.95),st*.85)*(vUv.y>.88||vUv.y<.12?.7:1.)*uLight*1.25;
+      gl_FragColor=vec4(c,1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      #include <fog_fragment>
+     }`,
+  });
+  Object.assign(m.uniforms, { uTime: crowdU.uTime, uScarf: crowdU.uScarf, uEx: crowdU.uEx, uCam: crowdU.uCam, uLight: crowdU.uLight });
+  const mesh = new THREE.Mesh(geo, m); mesh.frustumCulled = false; S.scene.add(mesh);
+}
+
+// ---------- bandera gigante (tifo) sobre la tribuna detrás del arco: diseño propio, ondas que la recorren ----------
+let tifo = null;
+function makeTifo() {
+  const THREE = S.THREE, [c, g] = makeCanvas(1024, 640);
+  g.fillStyle = '#b30f27'; g.fillRect(0, 0, 1024, 640);
+  g.fillStyle = '#d4142d'; for (let i = -6; i < 14; i += 2) { g.beginPath(); g.moveTo(i * 90, 0); g.lineTo(i * 90 + 90, 0); g.lineTo(i * 90 + 90 - 260, 640); g.lineTo(i * 90 - 260, 640); g.closePath(); g.fill(); }
+  g.strokeStyle = '#ffffff'; g.lineWidth = 26; g.beginPath(); g.arc(512, 300, 190, 0, 7); g.stroke(); g.lineWidth = 8; g.beginPath(); g.arc(512, 300, 150, 0, 7); g.stroke();
+  g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 150px Inter, Arial, sans-serif'; g.fillText('JMD', 512, 300);
+  g.font = '900 56px Inter, Arial, sans-serif'; g.fillText('JUNTOS HASTA EL FINAL', 512, 565); g.font = '800 34px Inter, Arial, sans-serif'; g.fillText('HACKATHON 2026', 512, 80);
+  const tex = canvasTex(THREE, c);
+  const W = 15, H = 10.5, geo = new THREE.PlaneGeometry(W, H, 40, 28);
+  const m = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, fog: true, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uMap: { value: tex } }]),
+    vertexShader: `uniform float uTime;varying vec2 vUv;varying float vSh;
+     #include <fog_pars_vertex>
+     void main(){vUv=uv;vec3 p=position;
+      float w=sin(p.y*.9-uTime*1.7)*.34+sin(p.x*.55+p.y*.4-uTime*1.1)*.24+sin(p.x*1.7-uTime*2.3)*.07;
+      p.z+=w;vSh=.82+.3*cos(p.y*.9-uTime*1.7);
+      vec4 mvPosition=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mvPosition;
+      #include <fog_vertex>
+     }`,
+    fragmentShader: `uniform sampler2D uMap;uniform vec3 uLight;varying vec2 vUv;varying float vSh;
+     #include <fog_pars_fragment>
+     void main(){vec3 c=texture2D(uMap,vUv).rgb*vSh*uLight;gl_FragColor=vec4(c,1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      #include <fog_fragment>
+     }`,
+  });
+  m.uniforms.uLight = crowdU.uLight;
+  tifo = new THREE.Mesh(geo, m);
+  // sobre las filas 3 a 15 de la tribuna baja del fondo, siguiendo su pendiente (27°), mirando a la cancha
+  const slope = Math.atan2(.42, .82);
+  tifo.position.set(BOWL.hx + 7.6, 1.35 + 9 * .42 + 2.1, -6); tifo.rotation.order = 'YXZ'; tifo.rotation.y = -Math.PI / 2; tifo.rotation.x = -(Math.PI / 2 - slope);
+  S.scene.add(tifo);
 }
