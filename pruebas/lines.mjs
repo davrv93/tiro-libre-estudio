@@ -1,0 +1,12 @@
+import { open, grid } from './lib.mjs';
+const T = await open(); const p = T.page;
+await T.live({}); await T.to(9.0);
+const cam = `{p:[44.4, 16, 47], l:[46, 0, 8], fov:22}`;
+await T.camShot(cam, 'out/ln-a.png');
+await p.evaluate(() => { TL.scene.traverse(o => { if (o.isMesh && o.geometry && o.geometry.isInstancedBufferGeometry) o.userData.v = o.visible, o.visible = false; }); });
+await T.camShot(cam, 'out/ln-noinst.png');
+await p.evaluate(() => { TL.scene.traverse(o => { if (o.userData.v !== undefined) o.visible = o.userData.v; }); TL.S.quality = 'ahorro'; });
+await T.camShot(cam, 'out/ln-ahorro.png');
+await T.camShot(`{p:[44, 50, 20], l:[44, 0, 20.01], fov:30}`, 'out/ln-top.png');
+grid(['out/ln-a.png', 'out/ln-noinst.png', 'out/ln-ahorro.png', 'out/ln-top.png'], 'out/ln-grid.png', 2);
+console.log(T.errs.join('\n')); await T.browser.close();

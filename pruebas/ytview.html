@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#000}#p{width:640px;height:360px}</style>
+<div id="p"></div><script src="https://www.youtube.com/iframe_api"></script>
+<script>
+let P, ready = false;
+function onYouTubeIframeAPIReady() {}
+window.load = id => new Promise(res => { P = new YT.Player('p', { videoId: id, width: 640, height: 360, playerVars: { controls: 0, rel: 0, mute: 1, playsinline: 1, iv_load_policy: 3, origin: location.origin }, events: { onReady: () => { P.mute(); res(true); }, onError: e => res('err' + e.data) } }); });
+window.seek = t => new Promise(res => { P.seekTo(t, true); P.pauseVideo(); setTimeout(res, 450); });
+window.title = () => (P.getVideoData() || {}).title;
+</script>

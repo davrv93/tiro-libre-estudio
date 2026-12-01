@@ -1,0 +1,13 @@
+import { open, grid } from './lib.mjs';
+const T = await open(); const p = T.page;
+await p.waitForFunction(() => TL && TL.S && window.TL.PLAY.cast.kicker.real, null, { timeout: 60000 });
+await T.live({});
+const f = []; const add = async (t, cam, n) => { await T.to(t); const file = `out/real-${n}.png`; if (cam) await T.camShot(cam, file); else await T.shot(file); f.push(file); };
+await add(5.0, null, 'kicker');
+await add(7.4, `{p:[I.B.x-4, 1.6, I.B.z+6], l:[I.B.x+3, 1.0, I.B.z], fov:35}`, 'wall');
+await add(9.45, `{p:[I.B.x+1.5, 1.2, I.B.z-3.5], l:[I.B.x-.5, .8, I.B.z], fov:40}`, 'kick');
+await add(9.62, `{p:[I.B.x+1.5, 1.2, I.B.z-3.5], l:[I.B.x-.5, .8, I.B.z], fov:40}`, 'contact');
+await add(8.0, `{p:[52.5-7, 1.5, 0], l:[52.5, 1.1, 0], fov:38}`, 'gk');
+await add(13.5, null, 'celeb');
+grid(f, 'out/real-grid.png', 3);
+console.log(T.errs.join('\n')); await T.browser.close();

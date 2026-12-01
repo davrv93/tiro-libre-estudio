@@ -1,0 +1,32 @@
+import { createRequire } from 'module';
+import { readFileSync, writeFileSync } from 'fs';
+const require = createRequire('/Users/david.roncal/Downloads/affectgeometry/package.json');
+const { chromium } = require('playwright');
+const browser = await chromium.launch({ headless: true, executablePath: process.env.HOME + '/Library/Caches/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-mac-arm64/chrome-headless-shell', args: ['--use-angle=metal', '--use-gl=angle', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+const errs = []; page.on('pageerror', e => errs.push('PAGEERROR ' + e.message)); page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ' ' + m.text()); });
+await page.goto('file:///Users/david.roncal/Downloads/tiro-libre-hackathon/EstudioEscenas.html');
+await page.waitForFunction(() => window.TL && TL.PLAY.cast.kicker.real, null, { timeout: 60000 });
+await page.waitForTimeout(500); await page.screenshot({ path: 'out/st-empty.png' });
+await page.setInputFiles('#fileV', 'out/ref/referencia.webm');
+await page.waitForFunction(() => document.querySelector('#vid').readyState >= 2, null, { timeout: 20000 });
+// escena JSON: cámara y sincronía verdaderas, marcas proyectadas desde la verdad, parámetros alterados
+const R = JSON.parse(readFileSync('out/ref/truth.json'));
+const marks = await page.evaluate(R => {
+  const T3 = TL.S.THREE, c = new T3.PerspectiveCamera(R.cam.fov, 16 / 9, .1, 900); c.position.set(...R.cam.p); c.lookAt(...R.cam.l); c.updateMatrixWorld(true); c.updateProjectionMatrix();
+  return R.truth.filter((x, i) => i >= 17 && i <= 31 && i % 2 === 1).map(x => { const v = new T3.Vector3(...x.b).project(c); return { tv: +x.tv.toFixed(3), u: (v.x + 1) / 2, v: (1 - v.y) / 2 }; });
+}, R);
+const bad = { ...R.cfg, speed: 84, spin: 5.5, top: 0.5, tz: 1.6, ty: 1.5 };
+writeFileSync('out/ref/escena.json', JSON.stringify({ sync: { patadaEnVideo: R.vc + 0.04 }, marks, camera: R.cam, escena: bad }));
+await page.setInputFiles('#fileJ', 'out/ref/escena.json');
+await page.evaluate(() => { document.querySelector('#vid').currentTime = 1.6; });
+await page.waitForTimeout(600);
+await page.click('#stabs button[data-t="fit"]');
+await page.screenshot({ path: 'out/st-before.png' });
+const t0 = Date.now(); await page.click('#bFit');
+await page.waitForFunction(() => /Listo/.test(document.querySelector('#fitProg').textContent), null, { timeout: 120000 });
+const res = await page.evaluate(() => ({ cfg: { speed: TL.cfg.speed, spin: TL.cfg.spin, top: TL.cfg.top, tz: TL.cfg.tz, ty: TL.cfg.ty }, txt: document.querySelector('#fitRes').innerText }));
+console.log('fit ms', Date.now() - t0, '\ntruth', JSON.stringify({ speed: R.cfg.speed, spin: R.cfg.spin, top: R.cfg.top, tz: R.cfg.tz, ty: R.cfg.ty }), '\nfit  ', JSON.stringify(res.cfg), '\n' + res.txt);
+await page.waitForTimeout(400); await page.screenshot({ path: 'out/st-after.png' });
+await page.click('#stabs button[data-t="video"]'); await page.click('#slay button[data-k="overlay"]'); await page.waitForTimeout(400); await page.screenshot({ path: 'out/st-overlay.png' });
+console.log(errs.filter(e => !/GPU stall|THREE/.test(e)).join('\n')); await browser.close();
