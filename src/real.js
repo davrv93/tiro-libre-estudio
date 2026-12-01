@@ -10,6 +10,7 @@ import { canonName } from './real-names.js';
 const NAMES = BONE_DEFS.map(b => b[0]), NB = NAMES.length, PARENT = Object.fromEntries(BONE_DEFS.map(b => [b[0], b[1]]));
 const MIRROR = NAMES.map(n => NAMES.indexOf(n.startsWith('Left') ? 'Right' + n.slice(4) : n.startsWith('Right') ? 'Left' + n.slice(5) : n));
 const FPS = 30;
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), smooth01 = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 let THREE, A = null, models = {}, clips = {}, ready = false;
 
 const fromB64 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
@@ -37,6 +38,19 @@ export async function loadReal() {
 }
 export const clipDur = n => (clips[n] ? clips[n].dur : 1);
 export const clipPeak = (n, k) => (clips[n] ? clips[n].peak[k] : 0);
+/** Velocidad de avance natural del clip (m/s), medida al hornear con el pie de apoyo. */
+export const clipV = n => (clips[n] && clips[n].v ? clips[n].v * .95 : 4);
+/** Instante del golpe del clip de patada (s). */
+export const clipKick = n => (clips[n] && clips[n].kick ? clips[n].kick.t : .7);
+/** Posición de un hueso del avatar con un clip dado (sin suavizados): para alinear el pie con el balón. */
+export function realToe(a, name, t, mir, bone) {
+  const R = a.real; if (!R || !clips[name]) return null;
+  a.root.position.x = a.x; a.root.position.z = a.z; a.root.rotation.y = Math.PI / 2 - a.theta;
+  const keep = { clip: a.clip, sm: a.realSmooth }; a.clip = { name, t, w: 1, mir }; a.realSmooth = 1; R.cur = NAMES.map(() => null); R.snap = null; R.key = undefined; R.ground = null;
+  poseReal(a); a.root.updateMatrixWorld(true); const p = R.bones[NAMES.indexOf(bone)].getWorldPosition(new THREE.Vector3());
+  a.clip = keep.clip; a.realSmooth = keep.sm; R.cur = NAMES.map(() => null); R.key = undefined; R.ground = null; return p;
+}
+S.realToe = realToe;
 
 // ---------- materiales (con el mismo borde iluminado que la malla propia) ----------
 function rim(m) {
@@ -95,6 +109,7 @@ export function attachReal(a, idx) {
   R.hipsBase = R.hips.position.clone(); R.hips.parent.updateMatrixWorld(true);
   R.toHipsParent = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().copy(inv).multiply(R.hips.parent.matrixWorld)).invert();
   R.feet = ['LeftToeBase', 'RightToeBase', 'LeftFoot', 'RightFoot', 'LeftHand', 'RightHand', 'Head', 'Hips'].map(n => byName[n]).filter(Boolean);
+  R.soles = ['LeftToeBase', 'RightToeBase', 'LeftFoot', 'RightFoot'].map(n => byName[n]).filter(Boolean);
   R.restMinY = Math.min(...['LeftToeBase', 'RightToeBase', 'LeftFoot', 'RightFoot'].map(n => byName[n]).filter(Boolean).map(b => posS(b).y));
   R.hipsRestY = posS(R.hips).y;
   // dorsal curvo pegado a la espalda
@@ -148,8 +163,14 @@ export function poseReal(a) {
     dy += (h.hy * H - dy) * w;
     if (a.clip.rootAt != null) { const r0 = sampleClip(cl, a.clip.rootAt, !!a.clip.mir, Wtmp); dx = (h.hx - r0.hx) * H * w; dz = (h.hz - r0.hz) * H * w; }
   }
-  // suavizado corto entre cuadros: tapa los saltos al entrar o salir de un clip
-  const sm = a.realSmooth ?? .55;
+  // fundido de 0,25 s (tiempo de escena) cuando cambia la fuente de la pose: clip → otro clip o clip ↔ pose propia
+  const key = cl ? a.clip.name + (a.clip.mir ? '~' : '') : 'pose', st = S.sceneT ?? 0;
+  if (R.key !== undefined && key !== R.key && R.cur[0] && R.cur[NB - 1] && Math.abs(st - (R.lastT ?? st)) < .3) { R.snap = R.cur.map(q => q.clone()); R.snapDy = R.dy; R.fade0 = st; }
+  if (Math.abs(st - (R.lastT ?? st)) >= .3) R.snap = null;
+  R.key = key; R.lastT = st;
+  if (R.snap) { const k = smooth01((st - R.fade0) / .25); if (k >= 1 || st < R.fade0) R.snap = null; else { for (let i = 0; i < NB; i++) { if (R.snap[i].dot(W[i]) < 0) W[i].set(-W[i].x, -W[i].y, -W[i].z, -W[i].w); W[i].copy(qd.copy(R.snap[i]).slerp(W[i], k)); } dy = R.snapDy + (dy - R.snapDy) * k; } }
+  // suavizado corto entre cuadros
+  const sm = a.realSmooth ?? .7;
   for (let i = 0; i < NB; i++) { if (R.cur[i]) { if (R.cur[i].dot(W[i]) < 0) W[i].set(-W[i].x, -W[i].y, -W[i].z, -W[i].w); R.cur[i].slerp(W[i], sm); } else R.cur[i] = W[i].clone(); }
   // rotación local de cada hueso respecto a su padre real (los padres van antes en BONE_DEFS)
   for (let i = 0; i < NB; i++) {
@@ -163,8 +184,13 @@ export function poseReal(a) {
   R.hips.position.copy(R.hipsBase); vv.set(dx, dy, dz).applyMatrix3(R.toHipsParent); R.hips.position.add(vv);
   // apoyo en el césped: el punto más bajo no puede quedar bajo el reposo
   R.space.position.y = 0; R.space.updateMatrixWorld(true); mInv.copy(R.space.matrixWorld).invert();
-  let mn = Infinity; for (const b of R.feet) { const y = b.getWorldPosition(vv).applyMatrix4(mInv).y; if (y < mn) mn = y; }
-  a.root.position.y = a.jump; R.space.position.y = mn < R.restMinY ? R.restMinY - mn : 0;
+  let mn = Infinity, mf = Infinity; for (const b of R.feet) { const y = b.getWorldPosition(vv).applyMatrix4(mInv).y; if (y < mn) mn = y; }
+  for (const b of R.soles) { const y = b.getWorldPosition(vv).applyMatrix4(mInv).y; if (y < mf) mf = y; }
+  a.root.position.y = a.jump;
+  const upright = mn > mf - .04, air = a.jump > .01 || a.airborne;
+  const tgt = upright && !air ? clamp(R.restMinY - mf, -.25, .6) : Math.max(0, R.restMinY - mn);
+  R.ground = R.ground == null || Math.abs(st - (R.gT ?? st)) > .3 ? tgt : R.ground + (tgt - R.ground) * .5; R.gT = st;
+  R.space.position.y = R.ground;
 }
 export const realReady = () => ready;
 S.__poseReal = poseReal;

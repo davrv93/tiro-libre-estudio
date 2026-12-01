@@ -11,7 +11,7 @@ page.on('console', m => console.log('[page]', m.text())); page.on('pageerror', e
 await page.route('http://bake/**', r => {
   const u = decodeURIComponent(new URL(r.request().url()).pathname);
   if (u === '/') return r.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' });
-  const f = u.startsWith('/rb/') ? FL + '/public/modelos/rocketbox/' + u.slice(4) : FL + '/public/anim/' + u.slice(6);
+  const f = u.startsWith('/rb/') ? FL + '/public/modelos/rocketbox/' + u.slice(4) : u.startsWith('/mx/') ? process.env.HOME + '/Downloads/mixamo/' + u.slice(4) : FL + '/public/anim/' + u.slice(6);
   try { r.fulfill({ body: readFileSync(f) }); } catch { r.fulfill({ status: 404, body: '' }); }
 });
 await page.goto('http://bake/'); await page.addScriptTag({ content: js });
@@ -25,8 +25,9 @@ const opts = {
   clips: [
     ['quieto', 'quieto.fbx', { loop: true, inPlace: true }], ['quieto2', 'quieto2.fbx', { loop: true, inPlace: true }], ['espera', 'espera.fbx', { loop: true, inPlace: true }],
     ['trote', 'trote.fbx', { loop: true, inPlace: true }], ['carrera', 'carrera.fbx', { loop: true, inPlace: true }], ['sprint', 'sprint.fbx', { loop: true, inPlace: true }],
-    ['tiro', 'tiro.fbx', { inPlace: true }], ['tiro2', 'tiro2.fbx', {}],
+    ['penal', 'tiro.fbx', {}], ['tiro2', 'tiro2.fbx', {}],
     ['festejo', 'festejo.fbx', { inPlace: true }], ['festejo2', 'festejo2.fbx', { inPlace: true }], ['festejo3', 'festejo3.fbx', { inPlace: true }], ['lamento', 'lamento.fbx', { inPlace: true }],
+    ['conduccion', 'mx:Dribble.fbx', { loop: true, inPlace: true }],
     ['arq_espera', 'arq_espera.fbx', { loop: true, inPlace: true }], ['arq_estirada', 'arq_estirada.fbx', {}], ['arq_estirada2', 'arq_estirada2.fbx', {}], ['arq_lateral', 'arq_lateral.fbx', { inPlace: true }],
   ],
 };

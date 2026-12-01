@@ -88,11 +88,22 @@ Se elige en el panel con «Jugada».
 
 - Referencia de movimiento: tráiler de PES 2013, segundos 36–48 (solo la mecánica).
 
-## Clip de patada (Mixamo)
+## Animaciones Mixamo y apoyo en el césped
 
-- `tiro2` es zurdo de origen: se refleja para el diestro.
-- El pie toca el balón en el instante del clip **0,40 s**: se usa como `rootAt` para que el paso del clip termine sobre el balón.
-- Se mezcla 0,1 s antes y se suelta 0,4 s después del contacto.
+- **Velocidad natural de cada carrera**: se mide al procesar las animaciones, a partir del pie de apoyo respecto a la cadera.
+
+  | Animación | Velocidad |
+  |---|---|
+  | Running | 4,8 m/s |
+  | Jog | 2,0 m/s |
+  | Dribble | 1,9 m/s |
+
+- **Reloj del clip** = distancia / (v_clip · (v/v_clip)^0,4): la cadencia acompaña al avance y el pie no patina.
+- **Remates** con «Soccer Penalty Kick»: últimos pasos y golpe con el pie derecho a los 0,73 s; se refleja para el zurdo. Una corrección única por jugada (`kickFix`) lleva la punta del botín del avatar al balón en el contacto.
+- **Bicicleta**: la conducción pasa de Running a Dribble al frenar (< 3,6 m/s).
+- **Fundido de 0,25 s** (tiempo de escena) cada vez que cambia la fuente de la pose: un clip a otro, o un clip a la pose propia.
+- **Apoyo**: con el cuerpo erguido y sin salto, el pie más bajo queda siempre sobre el césped (ni flota ni se hunde). Tumbado, de rodillas o en el aire, solo se impide que se hunda.
+- **Césped**: briznas de 2–5 cm, que no tapan los botines.
 
 ## Estudio de escenas: requisitos
 

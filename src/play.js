@@ -1,6 +1,6 @@
 // La jugada: tiro libre directo. Todo es función del tiempo de la jugada (t) más la física del balón, que se
 // simula con paso fijo desde t = 0. Así la repetición (o rebobinar) da exactamente lo mismo que en vivo.
-import { clipDur, clipPeak } from './real.js';
+import { clipDur, clipPeak, clipV, clipKick } from './real.js';
 import { S, P, clamp, mix, smooth, ease, emit, angDiff } from './core.js';
 import { newBall, stepBall, launch, solveShot, flight } from './ball.js';
 import { makePlayer, people, pose, blend, mirror, gait, frames, bonePos } from './players.js';
@@ -173,6 +173,7 @@ function keeperTouch(t) {
 
 // ---------- coreografía: pone a cada actor en su lugar y pose para el instante t ----------
 export function choreo(t) {
+  S.sceneT = t;
   const c = PLAY.cast, I = PLAY.info, cfg = PLAY.cfg, b = PLAY.ball, ballP = { x: b.x, y: b.y, z: b.z };
   const goal = PLAY.outcome && PLAY.outcome.kind === 'goal' ? PLAY.outcome.t : null;
   const goalCenter = { x: P.hl, y: 1.6, z: 0 };
@@ -195,21 +196,22 @@ export function choreo(t) {
     k.theta = mix(I.appYaw, I.thetaC, smooth((t - tKick + .2) / .3));
     let Pp, Gr = gait('run', (s / 2.3) + .25);
     if (I.sign > 0) Gr = mirror(Gr);
-    if (t < tKick) { Pp = Gr; CL(k, 'carrera', ((s / 2.3) + .25) * clipDur('carrera'), 1, I.sign > 0); }
+    if (t < tKick) { Pp = Gr; CL(k, 'carrera', gaitT('carrera', s, I.runL * 1.25 * Math.pow(Math.max(u, .05), .25) / cfg.runT), 1, I.sign > 0); }
     else { const f = t < T.contact ? 3 * smooth((t - tKick) / (T.contact - tKick)) ** .9 : 3 + 2 * clamp((t - T.contact) / .5, 0, 1); Pp = frames('kick', f, 6); if (I.sign > 0) Pp = mirror(Pp); if (t < tKick + .12) Pp = blend(Gr, Pp, (t - tKick) / .12);
-      const ct = t - T.contact + KICK_CT; CL(k, 'tiro2', ct, smooth((t - tKick + .04) / .1) * (1 - smooth((t - T.contact - .14) / .4)), I.sign > 0); if (k.clip) k.clip.rootAt = KICK_CT; }
+    }
     k.P = Pp; k.look = ballP;
+    if (!penalClip(k, t, -1) && t >= tKick) k.clip = null;
   } else {
     // celebración: carrera con los brazos abiertos hacia el banderín y rodillazo
     const t0 = T.contact + .5, end = celebEnd(), dx = end.x - kStop().x, dz = end.z - kStop().z, L = Math.hypot(dx, dz), st = kStop();
     const tc = goal ? goal + .35 : Infinity;
     if (t < tc) {
-      k.x = st.x; k.z = st.z; k.theta = I.thetaC; k.P = blend(frames('kick', 5, 6), pose('idle'), smooth((t - t0) / .5)); if (I.sign > 0) k.P = mirror(k.P);
+      k.x = st.x; k.z = st.z; k.theta = I.thetaC; k.P = blend(frames('kick', 5, 6), pose('idle'), smooth((t - t0) / .5)); if (I.sign > 0) k.P = mirror(k.P); penalClip(k, t, -1);
       const oc = PLAY.outcome; if (oc && oc.kind !== 'goal' && t > oc.t + .4) k.P = blend(k.P, pose('handsHead'), smooth((t - oc.t - .4) / .5));
     }
     else {
       const runT = runTime(cfg.celSpeed, L), u = t - tc;
-      if (u < runT) { const s = runDist(cfg.celSpeed, u); k.x = st.x + dx / L * s; k.z = st.z + dz / L * s; k.theta = Math.atan2(dz, dx); CL(k, 'sprint', s / SPRINT_V, 1 - smooth((u - runT + .3) / .3)); const g = gait('sprint', s / 3.1); k.P = blend(g, Object.assign({}, g, pose('airplane'), { lean: .15 }), clamp(u / .6, 0, 1) * .9); k.look = null; }
+      if (u < runT) { const s = runDist(cfg.celSpeed, u); k.x = st.x + dx / L * s; k.z = st.z + dz / L * s; k.theta = Math.atan2(dz, dx); CL(k, 'carrera', gaitT('carrera', s, cfg.celSpeed), 1 - smooth((u - runT + .3) / .3)); const g = gait('sprint', s / 3.1); k.P = blend(g, Object.assign({}, g, pose('airplane'), { lean: .15 }), clamp(u / .6, 0, 1) * .9); k.look = null; }
       else { const v = u - runT, v0 = cfg.celSpeed, ts = 2 * cfg.slide / v0, vc = Math.min(v, ts), sl = cfg.slide ? v0 * vc - v0 * vc * vc / (2 * ts) : 0; k.x = end.x + dx / L * sl; k.z = end.z + dz / L * sl; k.theta = Math.atan2(dz, dx); k.P = blend(gait('sprint', (L + sl) / 3.1), pose('kneeSlide'), smooth(v / .35)); k.look = null;
         if (v > ts) { const w = v - ts, e = Math.min(1, w / .6); k.P = Object.assign({}, k.P, { ls: k.P.ls + e * .35 * Math.sin(w * 4.2), rs: k.P.rs + e * .35 * Math.sin(w * 4.2 + .7), le: k.P.le + e * .25 * (1 + Math.sin(w * 4.2)), headTilt: k.P.headTilt - e * .2 * (1 + Math.sin(w * 2.1)), lean: k.P.lean - e * .06 * Math.sin(w * 2.1) }); } }
     }
@@ -284,6 +286,29 @@ function pileOn(a, e, since) {
   if (w > 0) { a.x += (e.x - a.x) * .35 * w; a.z += (e.z - a.z) * .35 * w; }
   return blend(pose('hug'), pose('pile'), w);
 }
+/** Tiempo de un clip de carrera para la distancia s a velocidad v: la cadencia escala con v^0,6 y la zancada con v^0,4. */
+function gaitT(name, s, v) { const vc = clipV(name); return s / (vc * Math.pow(Math.max(v, .3) / vc, .4)); }
+/** Corrección para que el pie del avatar (clip «penal») toque el balón en el contacto; se calcula una vez por jugada. */
+function kickFix(k) {
+  const I = PLAY.info; if (I.kickFix !== undefined || !k.real || !S.realToe) return I.kickFix || { x: 0, z: 0 };
+  const keep = { x: k.x, z: k.z, theta: k.theta, P: k.P };
+  k.x = I.Rc.x; k.z = I.Rc.z; k.theta = I.thetaC; let kp = frames('kick', 3, 6); if (I.sign > 0) kp = mirror(kp); k.P = kp;
+  const toe = S.realToe(k, 'penal', clipKick('penal'), I.sign < 0, I.sign > 0 ? 'RightToeBase' : 'LeftToeBase');
+  Object.assign(k, keep);
+  if (!toe) return { x: 0, z: 0 };
+  const ax = Math.cos(I.aimYaw), az = Math.sin(I.aimYaw), tx = I.B.x - ax * .13, tz = I.B.z - az * .13;
+  let fx = tx - toe.x, fz = tz - toe.z; const L = Math.hypot(fx, fz); if (L > .9) { fx *= .9 / L; fz *= .9 / L; }
+  return (I.kickFix = { x: fx, z: fz });
+}
+/** Clip «penal» (últimos pasos y remate de Mixamo) alrededor del contacto, con el pie alineado al balón. */
+function penalClip(k, t, from) {
+  const I = PLAY.info, KC = clipKick('penal'), t0 = T.contact - KC, ct = t - t0, dur = clipDur('penal');
+  if (t < Math.max(t0, from) || ct > dur + .4) return false;
+  const w = ct > dur ? 1 - smooth((ct - dur) / .4) : 1;
+  CL(k, 'penal', Math.min(ct, dur), w, I.sign < 0);
+  const f = kickFix(k), wf = smooth((t - Math.max(t0, from)) / .25) * w; k.x += f.x * wf; k.z += f.z * wf;
+  return true;
+}
 function CL(a, name, t, w = 1, mir = false) { a.clip = w > .001 ? { name, t, w, mir, noRoot: true } : null; }
 function kStop() { const I = PLAY.info; return { x: I.Rc.x + Math.cos(I.thetaC) * .82, z: I.Rc.z + Math.sin(I.thetaC) * .82 }; }
 export function celebEnd() {
@@ -301,7 +326,7 @@ function teammate(a, t, base, theta0, goal, i, inBox = false) {
     const run = t > T.contact ? clamp((t - T.contact) * 4.5, 0, 6.5) : 0;
     a.x = base.x + run; a.z = base.z + wob * .6; a.theta = 0;
     a.P = run > 0 && run < 6.5 ? gait('run', run / 2.3 + i * .3) : blend(pose('shuffle', (t * 8 + i * 3) % 8), pose('idle'), .4);
-    if (run > 0 && run < 6.5) CL(a, 'carrera', (run / 2.3 + i * .3) * clipDur('carrera')); else CL(a, 'espera', t + i * .6);
+    if (run > 0 && run < 6.5) CL(a, 'carrera', gaitT('carrera', run, 4.5) + i * .3); else CL(a, 'espera', t + i * .6);
   } else {
     a.x = base.x; a.z = base.z; a.theta = theta0; a.P = blend(pose('akimbo'), pose('idle'), .4);
     if (t > T.contact - .9 && t < T.contact + .4) a.P = blend(a.P, pose('lookUp'), .5);
@@ -311,14 +336,14 @@ function teammate(a, t, base, theta0, goal, i, inBox = false) {
     // corren a abrazar al goleador
     const e = kickerSlideEnd(), ang = i * 1.4 + .6, tgt = { x: e.x - Math.cos(ang) * .75, z: e.z - Math.sin(ang) * .75 };
     const sx = a.x, sz = a.z, L = Math.hypot(tgt.x - sx, tgt.z - sz), u = t - goal - .6 - i * .15, s = clamp(runDist(6.6, Math.max(0, u)), 0, L);
-    if (u > 0) { a.x = sx + (tgt.x - sx) / L * s; a.z = sz + (tgt.z - sz) / L * s; a.theta = Math.atan2(tgt.z - sz, tgt.x - sx); a.P = s < L ? gait('sprint', s / 3.1) : pileOn(a, e, u - runTime(6.6, L)); a.clip = s < L ? { name: 'sprint', t: s / SPRINT_V + i * .21, w: 1 } : null; if (s >= L) a.theta = Math.atan2(e.z - a.z, e.x - a.x); a.look = s < L ? null : { x: e.x, y: 1, z: e.z }; }
+    if (u > 0) { a.x = sx + (tgt.x - sx) / L * s; a.z = sz + (tgt.z - sz) / L * s; a.theta = Math.atan2(tgt.z - sz, tgt.x - sx); a.P = s < L ? gait('sprint', s / 3.1) : pileOn(a, e, u - runTime(6.6, L)); a.clip = s < L ? { name: 'carrera', t: gaitT('carrera', s, 6.6) + i * .21, w: 1 } : null; if (s >= L) a.theta = Math.atan2(e.z - a.z, e.x - a.x); a.look = s < L ? null : { x: e.x, y: 1, z: e.z }; }
   }
 }
 function defender(a, t, base, goal, i) {
   a.jump = 0; const run = t > T.contact + .1 ? clamp((t - T.contact - .1) * 4.2, 0, 6) : 0;
   a.x = base.x + run; a.z = base.z + Math.sin(t * 1.1 + i) * .3; a.theta = Math.PI * .98;
   a.P = run > 0 && run < 6 ? gait('run', run / 2.3 + i * .4) : pose('shuffle', (t * 7 + i * 2) % 8);
-  if (run > 0 && run < 6) CL(a, 'carrera', (run / 2.3 + i * .4) * clipDur('carrera')); else CL(a, 'espera', t * .9 + i * .5);
+  if (run > 0 && run < 6) CL(a, 'carrera', gaitT('carrera', run, 4.2) + i * .4); else CL(a, 'espera', t * .9 + i * .5);
   if (run > 0) a.theta = 0;
   if (goal && t > goal + .7) { a.P = blend(a.P, pose(i === 1 ? 'handsHead' : 'dejected'), smooth((t - goal - .7) / .6)); if (i !== 1) CL(a, 'lamento', t - goal - .7 + i * .2, smooth((t - goal - .7) / .5)); else a.clip = null; }
 }
@@ -373,7 +398,8 @@ function kickerBici(k, t) {
     if (t < I.t0) { k.P = blend(pose('idle'), gait('walk', t), .5); return; }
     const ph = s / 2.3 + .25; let g = gait('run', ph); if (I.sign > 0) g = mirror(g);
     k.P = Object.assign({}, g, { lean: g.lean + .12, headTilt: (g.headTilt || 0) + .25 });
-    CL(k, 'carrera', ph * clipDur('carrera'), .85 - .5 * clamp((q - .8) / .2, 0, 1), I.sign > 0);
+    const v = I.Ld * (1.35 - .7 * clamp(q, 0, 1)) / (I.tD - I.t0), slow = v < 3.6;
+    CL(k, slow ? 'conduccion' : 'carrera', gaitT(slow ? 'conduccion' : 'carrera', s, v), 1, I.sign > 0);
   } else if (t < I.tP) {
     const q = (t - I.tD) / cfg.biciT, j = Math.floor(q), ph = q - j, side = j % 2 ? -1 : 1, prog = (t - I.tD) / (I.tP - I.tD), sw = side * cfg.biciW * Math.sin(Math.PI * ph);
     k.x = I.D.x - d.x * .3 + d.x * .18 * prog + I.out.x * sw; k.z = I.D.z - d.z * .3 + d.z * .18 * prog + I.out.z * sw; k.theta = dirYaw;
@@ -386,14 +412,12 @@ function kickerBici(k, t) {
     let g = gait('run', .5 + q * 1.4); if (I.sign > 0) g = mirror(g);
     let p = g;
     if (t < I.tP + .14) p = blend(stepoverPose(1, -1, cfg.biciDip), g, (t - I.tP) / .14);
-    if (t >= tKick) { const f = 3 * smooth((t - tKick) / (T.contact - tKick)) ** .9; let kp = frames('kick', f, 6); if (I.sign > 0) kp = mirror(kp); p = t < tKick + .12 ? blend(g, kp, (t - tKick) / .12) : kp;
-      CL(k, 'tiro2', t - T.contact + KICK_CT, smooth((t - tKick + .04) / .1), I.sign > 0); if (k.clip) k.clip.rootAt = KICK_CT; }
-    k.P = p;
+    if (t >= tKick) { const f = 3 * smooth((t - tKick) / (T.contact - tKick)) ** .9; let kp = frames('kick', f, 6); if (I.sign > 0) kp = mirror(kp); p = t < tKick + .12 ? blend(g, kp, (t - tKick) / .12) : kp; }
+    k.P = p; penalClip(k, t, I.tP);
   } else {
     const after = t - T.contact, sA = after * (2.2 - after * 1.6);
     k.x = I.Rc.x + Math.cos(I.thetaC) * sA; k.z = I.Rc.z + Math.sin(I.thetaC) * sA; k.theta = I.thetaC;
-    let kp = frames('kick', 3 + 2 * clamp(after / .5, 0, 1), 6); if (I.sign > 0) kp = mirror(kp); k.P = kp;
-    CL(k, 'tiro2', after + KICK_CT, 1 - smooth((after - .14) / .4), I.sign > 0); if (k.clip) k.clip.rootAt = KICK_CT;
+    let kp = frames('kick', 3 + 2 * clamp(after / .5, 0, 1), 6); if (I.sign > 0) kp = mirror(kp); k.P = kp; penalClip(k, t, I.tP);
   }
 }
 /** Defensor que retrocede, se come las bicicletas y llega tarde al remate; el resto acompaña la jugada. */
@@ -416,10 +440,10 @@ function othersBici(t, goal, ballP) {
     a.jump = 0; a.look = ballP; const st = { x: I.S0.x - d.x * (3 + i * 2) + I.u.z * (6 + i * 3) * I.sideSg, z: I.S0.z - d.z * (3 + i * 2) - I.u.x * (6 + i * 3) * I.sideSg }, tg = lanes[i];
     const L = Math.hypot(tg.x - st.x, tg.z - st.z), s = clamp(runDist(5.6, Math.max(0, t - I.t0 - .3 * i)), 0, L);
     a.x = st.x + (tg.x - st.x) / L * s; a.z = st.z + (tg.z - st.z) / L * s; a.theta = s < L ? Math.atan2(tg.z - st.z, tg.x - st.x) : Math.atan2(-a.z * .2, P.hl - a.x);
-    if (s < L) { a.P = gait('run', s / 2.3 + i * .3); CL(a, 'carrera', (s / 2.3 + i * .3) * clipDur('carrera')); } else { a.P = blend(pose('idle'), pose('lookUp'), .4); CL(a, 'espera', t + i); }
+    if (s < L) { a.P = gait('run', s / 2.3 + i * .3); CL(a, 'carrera', gaitT('carrera', s, 5.6) + i * .3); } else { a.P = blend(pose('idle'), pose('lookUp'), .4); CL(a, 'espera', t + i); }
     if (goal && t > goal + .6) {
       const e = kickerSlideEnd(), ang = i * 1.4 + .6, tgt = { x: e.x - Math.cos(ang) * .75, z: e.z - Math.sin(ang) * .75 }, sx = a.x, sz = a.z, L2 = Math.hypot(tgt.x - sx, tgt.z - sz), u = t - goal - .6 - i * .15, s2 = clamp(runDist(6.6, Math.max(0, u)), 0, L2);
-      if (u > 0) { a.x = sx + (tgt.x - sx) / L2 * s2; a.z = sz + (tgt.z - sz) / L2 * s2; a.theta = Math.atan2(tgt.z - sz, tgt.x - sx); a.P = s2 < L2 ? gait('sprint', s2 / 3.1) : pileOn(a, e, u - runTime(6.6, L2)); a.clip = s2 < L2 ? { name: 'sprint', t: s2 / SPRINT_V + i * .21, w: 1 } : null; if (s2 >= L2) a.theta = Math.atan2(e.z - a.z, e.x - a.x); a.look = s2 < L2 ? null : { x: e.x, y: 1, z: e.z }; }
+      if (u > 0) { a.x = sx + (tgt.x - sx) / L2 * s2; a.z = sz + (tgt.z - sz) / L2 * s2; a.theta = Math.atan2(tgt.z - sz, tgt.x - sx); a.P = s2 < L2 ? gait('sprint', s2 / 3.1) : pileOn(a, e, u - runTime(6.6, L2)); a.clip = s2 < L2 ? { name: 'carrera', t: gaitT('carrera', s2, 6.6) + i * .21, w: 1 } : null; if (s2 >= L2) a.theta = Math.atan2(e.z - a.z, e.x - a.x); a.look = s2 < L2 ? null : { x: e.x, y: 1, z: e.z }; }
     }
   });
 }

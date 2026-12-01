@@ -10,6 +10,6 @@ const oc = await p.evaluate(() => TL.PLAY.outcome); console.log('outcome', JSON.
 // primer plano lateral de las bicicletas
 const g = [];
 await T.live(B);
-for (const t of [4.25, 4.36, 4.47, 4.58, 4.69, 4.8, 5.0, 5.3, 5.55]) { await T.to(t); const file = `out/bs-${t}.png`; await T.camShot(`(()=>{const I=TL.PLAY.info,d=I.dir;return {p:[I.D.x+d.x*2.5-d.z*4.5, .8, I.D.z+d.z*2.5+d.x*4.5], l:[I.D.x-d.x*.5, .6, I.D.z-d.z*.5], fov:38};})()`, file); g.push(file); }
+for (const t of [3.2, 3.9, 4.3, 4.5, 4.75, 5.1, 5.3, 5.5, 5.62]) { await T.to(t); const file = `out/bs-${t}.png`; await T.camShot(`(()=>{const I=TL.PLAY.info,d=I.dir;return {p:[I.D.x+d.x*2.5-d.z*4.5, .8, I.D.z+d.z*2.5+d.x*4.5], l:[I.D.x-d.x*.5, .6, I.D.z-d.z*.5], fov:38};})()`, file); g.push(file); }
 grid(g, 'out/bs-grid.png', 3);
 console.log(T.errs.join('\n')); await T.browser.close();

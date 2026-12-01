@@ -123,7 +123,7 @@ window.bake = async (opts) => {
     }
   }
   for (const [name, file, o] of opts.clips) {
-    try { out.clips[name] = await loadClip(name, 'http://bake/anim/' + file, o || {}); out.log.push('clip ' + name + ' n=' + out.clips[name].n + ' peak=' + JSON.stringify(out.clips[name].peak)); }
+    try { out.clips[name] = await loadClip(name, (file.startsWith('mx:') ? 'http://bake/mx/' + encodeURIComponent(file.slice(3)) : 'http://bake/anim/' + file), o || {}); { const c = out.clips[name]; out.log.push('clip ' + name + ' n=' + c.n + ' v=' + c.v + ' kick=' + JSON.stringify(c.kick) + ' hz0..end=' + c.hz[0] + '..' + c.hz[c.n - 1] + ' hx=' + c.hx[c.n - 1]); } }
     catch (e) { out.log.push('FALLA ' + name + ' ' + e.message); }
   }
   return out;
@@ -145,7 +145,7 @@ async function loadClip(name, url, opts) {
   const mixer = new THREE.AnimationMixer(root); mixer.clipAction(clip).play();
   const n = Math.max(2, Math.round(clip.duration * FPS) + 1), NB = NAMES.length;
   const q = new Int16Array(n * NB * 4), hy = [], hx = [], hz = [], wq = new THREE.Quaternion(), tmp = new THREE.Quaternion();
-  const ext = { RightFoot: [], LeftFoot: [], Head: [], RightHand: [], LeftHand: [] }, peak = {}, prev = new THREE.Quaternion();
+  const ext = { RightFoot: [], LeftFoot: [], Head: [], RightHand: [], LeftHand: [] }, peak = {}, prev = new THREE.Quaternion(), hipsP = [];
   for (let f = 0; f < n; f++) {
     mixer.setTime(Math.min(clip.duration, f / FPS)); root.updateMatrixWorld(true);
     for (let k = 0; k < NB; k++) {
@@ -156,8 +156,15 @@ async function loadClip(name, url, opts) {
       q[o] = Math.round(wq.x * 32767); q[o + 1] = Math.round(wq.y * 32767); q[o + 2] = Math.round(wq.z * 32767); q[o + 3] = Math.round(wq.w * 32767);
     }
     for (const k of Object.keys(ext)) if (bones[k]) ext[k].push(pos(bones[k]));
-    const h = pos(bones.Hips); hy.push(+((h.y - hips0.y) / H0).toFixed(4)); hx.push(opts.inPlace ? 0 : +((h.x - hips0.x) / H0).toFixed(4)); hz.push(opts.inPlace ? 0 : +((h.z - hips0.z) / H0).toFixed(4));
+    const h = pos(bones.Hips); hipsP.push(h.clone()); hy.push(+((h.y - hips0.y) / H0).toFixed(4)); hx.push(opts.inPlace ? 0 : +((h.x - hips0.x) / H0).toFixed(4)); hz.push(opts.inPlace ? 0 : +((h.z - hips0.z) / H0).toFixed(4));
   }
   for (const [k, ps] of Object.entries(ext)) { let best = 0, bf = 0; for (let f = 1; f < ps.length; f++) { const v = ps[f].distanceTo(ps[f - 1]); if (v > best) { best = v; bf = f; } } peak[k] = +(bf / FPS).toFixed(3); }
-  return { n, loop: !!opts.loop, q: b64(q.buffer), hy, hx, hz, peak };
+  // velocidad de avance natural: en el apoyo el pie retrocede respecto a la cadera a la velocidad del cuerpo
+  const sp = [];
+  for (const side of ['RightFoot', 'LeftFoot']) { const F = ext[side]; if (!F || F.length < 3) continue; const minY = Math.min(...F.map(p => p.y));
+    for (let f = 1; f < F.length - 1; f++) if (F[f].y < minY + H0 * .04) { const a = F[f - 1].clone().sub(hipsP[f - 1]), b = F[f + 1].clone().sub(hipsP[f + 1]); sp.push(Math.hypot(b.x - a.x, b.z - a.z) / (2 / FPS) / H0); } }
+  sp.sort((a, b) => a - b); const v = sp.length ? +sp[sp.length >> 1].toFixed(3) : 0;
+  // golpe: el pie que alcanza la mayor velocidad (respecto al suelo) y en qué instante
+  let kick = null; for (const side of ['RightFoot', 'LeftFoot']) { const F = ext[side]; let best = 0, bf = 0; for (let f = 1; f < F.length - 2; f++) { const d = F[f].distanceTo(F[f - 1]) * FPS / H0; if (d > best) { best = d; bf = f; } } if (!kick || best > kick.speed) kick = { foot: side, t: +(bf / FPS).toFixed(3), speed: +best.toFixed(2) }; }
+  return { n, loop: !!opts.loop, q: b64(q.buffer), hy, hx, hz, peak, v, kick };
 }

@@ -92,7 +92,7 @@ function makeBlades() {
       vec2 rel=fract((aInst.xy*uSize-uFocus)/uSize+.5)-.5;vec2 p=uFocus+rel*uSize;
       float fade=1.-smoothstep(.30,.5,length(rel));
       float s=aInst.w*fade,h=position.y,c=cos(aInst.z),sn=sin(aInst.z);
-      vec3 lp=vec3(position.x*.016*c,position.y*.095,position.x*.016*sn)*s;
+      vec3 lp=vec3(position.x*.013*c,position.y*.045,position.x*.013*sn)*s;
       float w=sin(uTime*1.55+p.x*.31+p.y*.17)*.65+sin(uTime*2.9-p.x*.93+p.y*.61)*.35;
       vec2 bend=vec2(.75,.35)*(.3+.25*w);
       vec2 d=p-uBall.xz;float l=length(d);if(uBall.y<.3&&l<.25){bend+=d/(l+.03)*(.25-l)*6.;}
